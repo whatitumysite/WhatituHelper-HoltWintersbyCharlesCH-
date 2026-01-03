@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Holt-Winters | MyWhatitu</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Chart.js for beautiful interactive charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        .pulse-text {
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s ease-out;
+        }
+
+        .accordion-content.active {
+            max-height: 800px;
+        }
+
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .card-hover {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            height: 8px;
+            border-radius: 4px;
+            background: linear-gradient(to right, #3b82f6 0%, #3b82f6 var(--value), #e5e7eb var(--value), #e5e7eb 100%);
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(59, 130, 246, 0.5);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+            transform: scale(1.02);
+            box-shadow: 0 4px 15px rgba(22, 163, 74, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            transition: all 0.3s ease;
+        }
+
+        .btn-secondary:hover {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            transform: scale(1.02);
+        }
+
+        .metric-card {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+        }
+
+        .metric-card.blue::before {
+            background: #3b82f6;
+        }
+
+        .metric-card.green::before {
+            background: #22c55e;
+        }
+
+        .metric-card.purple::before {
+            background: #8b5cf6;
+        }
+
+        .metric-card.orange::before {
+            background: #f97316;
+        }
+
+        /* Excel-like Table Styles */
+        .excel-table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 0.9em;
+        }
+
+        .excel-table th {
+            background-color: #f3f4f6;
+            color: #374151;
+            font-weight: 600;
+            padding: 8px 12px;
+            border: 1px solid #e5e7eb;
+            text-align: left;
+        }
+
+        .excel-table td {
+            border: 1px solid #e5e7eb;
+            padding: 0;
+        }
+
+        .excel-input {
+            width: 100%;
+            height: 100%;
+            padding: 8px 12px;
+            border: none;
+            outline: none;
+            background: transparent;
+            font-family: inherit;
+        }
+
+        .excel-input:focus {
+            background-color: #eff6ff;
+            box-shadow: inset 0 0 0 2px #3b82f6;
+        }
+
+        .tab-btn {
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            border-bottom-color: #3b82f6;
+            color: #2563eb;
+            font-weight: 600;
+        }
+
+        .remove-row-btn {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        tr:hover .remove-row-btn {
+            opacity: 1;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100 min-h-screen font-sans">
+
+    <!-- Header -->
+    <header class="gradient-bg text-white py-8 shadow-xl">
+        <div class="container mx-auto px-4">
+            <div class="flex items-center justify-center mb-4">
+                <span class="text-5xl mr-4">📊</span>
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-bold">Site Peramalan Matematis</h1>
+                    <p class="text-lg text-purple-200">(Metode Holt-Winters by Charles C. Holt)</p>
+                </div>
+            </div>
+            <p class="text-center text-purple-100 max-w-2xl mx-auto">
+                Dashboard peramalan dari MyWhatitu untuk UMKM Indonesia. Prediksi penjualan dan stok dengan akurat
+                menggunakan analisis pola musiman dan tren data historis Anda.
+            </p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+
+            <!-- Left Column - Configuration -->
+            <div class="xl:col-span-1 space-y-6">
+
+                <!-- Quick Guide Button -->
+                <button onclick="document.getElementById('guidance-section').scrollIntoView({behavior: 'smooth'})"
+                    class="w-full bg-gradient-to-r from-yellow-50 to-orange-50 hover:from-yellow-100 hover:to-orange-100 
+                           text-yellow-800 border border-yellow-200 font-semibold py-3 px-4 rounded-xl 
+                           flex items-center justify-center transition-all shadow-sm hover:shadow-md cursor-pointer group">
+                    <span class="mr-2 text-xl group-hover:scale-110 transition-transform">💡</span>
+                    <span>Panduan & Penjelasan Metode</span>
+                    <span class="ml-2 text-sm text-yellow-600 opacity-75">(Klik untuk membaca)</span>
+                </button>
+
+                <!-- Input Data Card -->
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                    <div class="p-6 border-b border-gray-100">
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center">
+                            <span class="bg-blue-100 text-blue-600 p-2 rounded-lg mr-3">📝</span>
+                            Input Data Penjualan
+                        </h2>
+                    </div>
+
+                    <!-- Input Tabs -->
+                    <div class="flex border-b border-gray-200 px-6">
+                        <button onclick="switchTab('table')" id="tab-table"
+                            class="tab-btn active px-4 py-3 text-gray-600 hover:text-blue-600 flex items-center">
+                            <span class="text-lg mr-2">📅</span> Tabel (Excel)
+                        </button>
+                        <button onclick="switchTab('csv')" id="tab-csv"
+                            class="tab-btn px-4 py-3 text-gray-600 hover:text-blue-600 flex items-center ml-4">
+                            <span class="text-lg mr-2">📄</span> Teks CSS/CSV
+                        </button>
+                    </div>
+
+                    <div class="p-6">
+                        <!-- Panel: Excel Table Input -->
+                        <div id="panel-table" class="block">
+                            <div class="flex justify-between items-center mb-3">
+                                <p class="text-xs text-gray-500">
+                                    💡 <strong>Tips:</strong> Copy data dari Excel (Kolom Tanggal & Penjualan) lalu
+                                    paste langsung di sini.
+                                </p>
+                                <button onclick="addRow()"
+                                    class="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-gray-700 flex items-center">
+                                    <span class="mr-1">+</span> Baris
+                                </button>
+                            </div>
+                            <div class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg">
+                                <table class="excel-table">
+                                    <thead class="sticky top-0 z-10">
+                                        <tr>
+                                            <th class="w-12 text-center">#</th>
+                                            <th>Tanggal (YYYY-MM-DD)</th>
+                                            <th>Penjualan (Angka)</th>
+                                            <th class="w-8"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="input-table-body">
+                                        <!-- Rows generated by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Panel: Raw CSV Input -->
+                        <div id="panel-csv" class="hidden">
+                            <label class="block text-sm font-medium text-gray-600 mb-2">
+                                Format CSV (Header: Date,Sales)
+                            </label>
+                            <textarea id="csv-data" class="w-full h-64 p-4 border-2 border-gray-200 rounded-xl font-mono text-sm 
+                                       focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all
+                                       bg-gray-50 hover:bg-white"
+                                placeholder="Date,Sales&#10;2025-01-01,100&#10;2025-01-02,120"
+                                oninput="syncCSVToTable()"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Smoothing Parameters Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <span class="bg-purple-100 text-purple-600 p-2 rounded-lg mr-3">⚙️</span>
+                        Parameter Smoothing
+                    </h2>
+
+                    <!-- Alpha -->
+                    <div class="mb-5">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-sm font-semibold text-gray-700">Alpha (Level)</label>
+                            <span id="alpha-value"
+                                class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-bold">0.20</span>
+                        </div>
+                        <input type="range" id="alpha" min="0.01" max="0.99" step="0.01" value="0.20"
+                            class="w-full cursor-pointer" style="--value: 20%"
+                            oninput="updateSlider(this, 'alpha-value')">
+                        <p class="text-xs text-gray-500 mt-1">Sensitivitas terhadap perubahan level rata-rata</p>
+                    </div>
+
+                    <!-- Beta -->
+                    <div class="mb-5">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-sm font-semibold text-gray-700">Beta (Trend)</label>
+                            <span id="beta-value"
+                                class="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-bold">0.10</span>
+                        </div>
+                        <input type="range" id="beta" min="0.01" max="0.99" step="0.01" value="0.10"
+                            class="w-full cursor-pointer" style="--value: 10%"
+                            oninput="updateSlider(this, 'beta-value')">
+                        <p class="text-xs text-gray-500 mt-1">Sensitivitas terhadap perubahan tren naik/turun</p>
+                    </div>
+
+                    <!-- Gamma -->
+                    <div class="mb-2">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-sm font-semibold text-gray-700">Gamma (Seasonal)</label>
+                            <span id="gamma-value"
+                                class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-sm font-bold">0.30</span>
+                        </div>
+                        <input type="range" id="gamma" min="0.01" max="0.99" step="0.01" value="0.30"
+                            class="w-full cursor-pointer" style="--value: 30%"
+                            oninput="updateSlider(this, 'gamma-value')">
+                        <p class="text-xs text-gray-500 mt-1">Sensitivitas terhadap pola musiman berulang</p>
+                    </div>
+                </div>
+
+                <!-- Seasonality Settings Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <span class="bg-orange-100 text-orange-600 p-2 rounded-lg mr-3">🔄</span>
+                        Pengaturan Musiman
+                    </h2>
+
+                    <div class="mb-4">
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">
+                            Periode Musiman (hari)
+                        </label>
+                        <input type="number" id="seasonal-periods" value="7" min="2" max="365"
+                            class="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all">
+                        <p class="text-xs text-gray-500 mt-1">7 = mingguan, 30 = bulanan, 365 = tahunan</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">
+                            Tipe Musiman
+                        </label>
+                        <select id="seasonal-type"
+                            class="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all bg-white">
+                            <option value="additive">📊 Additive (Variasi Konstan)</option>
+                            <option value="multiplicative">📈 Multiplicative (Variasi Proporsional)</option>
+                        </select>
+                        <p class="text-xs text-gray-500 mt-1">Additive: fluktuasi tetap. Multiplicative: fluktuasi
+                            meningkat seiring nilai.</p>
+                    </div>
+                </div>
+
+                <!-- Forecast Settings Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <span class="bg-green-100 text-green-600 p-2 rounded-lg mr-3">🔮</span>
+                        Pengaturan Prediksi
+                    </h2>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">
+                            Jumlah Hari Prediksi
+                        </label>
+                        <input type="number" id="forecast-days" value="7" min="1" max="60"
+                            class="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all">
+                        <p class="text-xs text-gray-500 mt-1">Rekomendasi: maksimal 2x periode musiman</p>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="space-y-3">
+                    <button id="run-forecast-btn" onclick="runHoltWinters()" class="w-full btn-primary text-white font-bold py-4 px-6 rounded-xl shadow-lg 
+                               flex items-center justify-center text-lg cursor-pointer">
+                        <span class="mr-2 text-xl">▶️</span> JALANKAN PERAMALAN
+                    </button>
+
+                    <button onclick="downloadReport()" class="w-full btn-secondary text-white font-bold py-4 px-6 rounded-xl shadow-lg 
+                               flex items-center justify-center cursor-pointer">
+                        <span class="mr-2">📥</span> UNDUH LAPORAN HTML
+                    </button>
+
+                    <button onclick="resetForm()" class="w-full bg-gray-500 hover:bg-gray-600 text-white font-bold py-4 px-6 
+                               rounded-xl shadow-lg flex items-center justify-center transition-all cursor-pointer">
+                        <span class="mr-2">🔄</span> RESET KE DEFAULT
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Column - Results -->
+            <div class="xl:col-span-2 space-y-6">
+
+                <!-- Chart Container -->
+                <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <span class="bg-indigo-100 text-indigo-600 p-2 rounded-lg mr-3">📈</span>
+                        Grafik Peramalan Penjualan
+                    </h2>
+                    <div class="w-full min-h-[400px] bg-white rounded-xl p-2 relative">
+                        <canvas id="forecastChart" style="display:none; width: 100%; height: 400px;"></canvas>
+                        <div id="chart-placeholder"
+                            class="absolute inset-0 flex items-center justify-center bg-gray-50 rounded-xl border-2 border-dashed border-gray-300">
+                            <div class="text-center text-gray-500 p-8">
+                                <div class="text-7xl mb-4">📊</div>
+                                <p class="text-xl font-semibold mb-2">Grafik Belum Tersedia</p>
+                                <p class="text-gray-400">Klik tombol "JALANKAN PERAMALAN" untuk melihat hasil analisis
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Metrics Cards -->
+                <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <span class="bg-pink-100 text-pink-600 p-2 rounded-lg mr-3">📏</span>
+                        Metrik Akurasi Model
+                    </h2>
+                    <div id="metrics-container" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="metric-card blue bg-gradient-to-br from-blue-50 to-blue-100 p-5 rounded-xl">
+                            <p class="text-sm text-blue-600 font-semibold mb-1">MAPE</p>
+                            <p id="mape-value" class="text-3xl font-bold text-blue-800">--%</p>
+                            <p class="text-xs text-blue-500 mt-1">Mean Absolute % Error</p>
+                        </div>
+                        <div class="metric-card green bg-gradient-to-br from-green-50 to-green-100 p-5 rounded-xl">
+                            <p class="text-sm text-green-600 font-semibold mb-1">MAE</p>
+                            <p id="mae-value" class="text-3xl font-bold text-green-800">--</p>
+                            <p class="text-xs text-green-500 mt-1">Mean Absolute Error</p>
+                        </div>
+                        <div class="metric-card purple bg-gradient-to-br from-purple-50 to-purple-100 p-5 rounded-xl">
+                            <p class="text-sm text-purple-600 font-semibold mb-1">RMSE</p>
+                            <p id="rmse-value" class="text-3xl font-bold text-purple-800">--</p>
+                            <p class="text-xs text-purple-500 mt-1">Root Mean Square Error</p>
+                        </div>
+                        <div class="metric-card orange bg-gradient-to-br from-orange-50 to-orange-100 p-5 rounded-xl">
+                            <p class="text-sm text-orange-600 font-semibold mb-1">AKURASI</p>
+                            <p id="accuracy-value" class="text-3xl font-bold text-orange-800">--%</p>
+                            <p class="text-xs text-orange-500 mt-1">100% - MAPE</p>
+                        </div>
+                    </div>
+                    <div id="accuracy-status" class="mt-4 p-4 rounded-xl bg-gray-100 text-center">
+                        <p class="text-gray-500">Status akurasi akan muncul setelah peramalan dijalankan</p>
+                    </div>
+                </div>
+
+                <!-- Prediction Table -->
+                <div class="bg-white rounded-xl shadow-lg p-6 card-hover">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <span class="bg-teal-100 text-teal-600 p-2 rounded-lg mr-3">📋</span>
+                        Tabel Hasil Prediksi
+                    </h2>
+                    <div id="prediction-table" class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="bg-gradient-to-r from-gray-700 to-gray-800 text-white">
+                                    <th class="px-6 py-4 text-left rounded-tl-lg">No</th>
+                                    <th class="px-6 py-4 text-left">Tanggal</th>
+                                    <th class="px-6 py-4 text-left">Hari</th>
+                                    <th class="px-6 py-4 text-right">Prediksi Penjualan</th>
+                                    <th class="px-6 py-4 text-right">Batas Bawah (95%)</th>
+                                    <th class="px-6 py-4 text-right rounded-tr-lg">Batas Atas (95%)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="prediction-tbody">
+                                <tr class="bg-gray-50">
+                                    <td colspan="6" class="px-6 py-8 text-center text-gray-400">
+                                        <div class="text-4xl mb-2">📭</div>
+                                        Belum ada data prediksi. Jalankan peramalan terlebih dahulu.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="prediction-summary" class="mt-4 p-4 bg-gray-50 rounded-xl hidden">
+                        <div class="grid grid-cols-3 gap-4 text-center">
+                            <div>
+                                <p class="text-sm text-gray-600">Total Prediksi</p>
+                                <p id="total-prediction" class="text-xl font-bold text-gray-800">--</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-600">Rata-rata Harian</p>
+                                <p id="avg-prediction" class="text-xl font-bold text-gray-800">--</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-600">Prediksi Tertinggi</p>
+                                <p id="max-prediction" class="text-xl font-bold text-gray-800">--</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Explanation Section -->
+        <div id="guidance-section" class="mt-8 bg-white rounded-xl shadow-lg p-6 border-t-4 border-yellow-400">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                <span class="bg-yellow-100 text-yellow-600 p-2 rounded-lg mr-3">📚</span>
+                Panduan & Penjelasan Lengkap
+            </h2>
+
+            <!-- Intro Card -->
+            <div class="bg-blue-50 p-6 rounded-xl border border-blue-100 mb-6">
+                <h3 class="text-lg font-bold text-blue-900 mb-3">Apa Itu & Kenapa Penting?</h3>
+                <p class="text-gray-700 leading-relaxed mb-4">
+                    Sistem ini menggunakan metode <strong>Holt-Winters (Triple Exponential Smoothing)</strong>.
+                    Ini bukan sekadar rata-rata biasa, tapi algoritma cerdas yang bisa "mempelajari" pola bisnis Anda.
+                </p>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="bg-white p-4 rounded-lg shadow-sm">
+                        <strong class="text-blue-700 block mb-1">🎯 Digunakan Untuk Apa?</strong>
+                        <p class="text-sm text-gray-600">Memprediksi penjualan, stok, atau jumlah pengunjung di masa
+                            depan berdasarkan data masa lalu.</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-lg shadow-sm">
+                        <strong class="text-green-700 block mb-1">💎 Apa Manfaatnya?</strong>
+                        <ul class="text-sm text-gray-600 list-disc ml-4 space-y-1">
+                            <li>Mencegah stok kosong / berlebih.</li>
+                            <li>Perencanaan keuangan (cashflow) lebih matang.</li>
+                            <li>Keputusan bisnis berbasis data otentik.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accordion 1 -->
+            <div class="border-b border-gray-200 mb-2">
+                <button onclick="toggleAccordion('acc1')"
+                    class="w-full text-left py-4 px-4 flex justify-between items-center hover:bg-gray-50 rounded-lg transition-all">
+                    <span class="font-semibold text-gray-700 flex items-center">
+                        <span class="mr-3 text-xl">❓</span>
+                        Kenapa Metode Ini Penting & Cocok untuk UMKM?
+                    </span>
+                    <span id="acc1-icon" class="text-gray-400 transform transition-transform text-xl">▼</span>
+                </button>
+                <div id="acc1" class="accordion-content">
+                    <div class="pb-4 px-4 text-gray-600 space-y-3">
+                        <p>
+                            Kebanyakan metode sederhana (seperti rata-rata 3 bulan terakhir) <strong>GAGAL</strong>
+                            menangkap dua hal penting dalam bisnis nyata:
+                        </p>
+                        <ul class="list-disc ml-5 space-y-2">
+                            <li><strong>Trend (Kecenderungan):</strong> Apakah bisnis Anda sedang tumbuh naik atau
+                                sedang lesu turun? Rata-rata biasa akan selalu "terlambat" menyadarinya.</li>
+                            <li><strong>Seasonality (Musiman):</strong> Apakah penjualan selalu ramai tiap Sabtu-Minggu?
+                                Atau tiap akhir bulan? Metode ini <strong>hafal</strong> siklus tersebut.</li>
+                        </ul>
+                        <p>
+                            <strong>Contoh:</strong> Jika Anda jualan es krim, metode ini "tahu" bahwa penjualan akan
+                            naik di musim kemarau dan turun di musim hujan secara otomatis.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accordion 2 -->
+            <div class="border-b border-gray-200 mb-2">
+                <button onclick="toggleAccordion('acc2')"
+                    class="w-full text-left py-4 px-4 flex justify-between items-center hover:bg-gray-50 rounded-lg transition-all">
+                    <span class="font-semibold text-gray-700 flex items-center">
+                        <span class="mr-3 text-xl">🎯</span>
+                        Seberapa Akurat Prediksinya?
+                    </span>
+                    <span id="acc2-icon" class="text-gray-400 transform transition-transform text-xl">▼</span>
+                </button>
+                <div id="acc2" class="accordion-content">
+                    <div class="pb-4 px-4 text-gray-600 space-y-3">
+                        <p>Akurasi sangat bergantung pada <strong>konsistensi pola data</strong> Anda. Kami mengukurnya
+                            dengan <strong>MAPE</strong>:</p>
+                        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                            <ul class="space-y-2 text-sm">
+                                <li class="flex items-center"><span class="w-24 font-bold text-green-600">0% -
+                                        10%</span>: Sangat Akurat (Pola sangat teratur)</li>
+                                <li class="flex items-center"><span class="w-24 font-bold text-blue-600">10% -
+                                        20%</span>: Baik (Standar industri yang bagus)</li>
+                                <li class="flex items-center"><span class="w-24 font-bold text-yellow-600">20% -
+                                        50%</span>: Cukup (Gunakan sebagai ancar-ancar saja)</li>
+                                <li class="flex items-center"><span class="w-24 font-bold text-red-600">> 50%</span>:
+                                    Kurang Akurat (Pola data terlalu acak/banyak gangguan)</li>
+                            </ul>
+                        </div>
+                        <p class="text-sm italic">
+                            *Tips: Semakin banyak data historis yang Anda masukkan (misal: 2-3 bulan ke belakang),
+                            semakin "pintar" sistem ini memprediksi masa depan.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accordion 3 -->
+            <div class="border-b border-gray-200 mb-2">
+                <button onclick="toggleAccordion('acc3')"
+                    class="w-full text-left py-4 px-4 flex justify-between items-center hover:bg-gray-50 rounded-lg transition-all">
+                    <span class="font-semibold text-gray-700 flex items-center">
+                        <span class="mr-3 text-xl">📊</span>
+                        Cara Membaca Grafik (Visual)
+                    </span>
+                    <span id="acc3-icon" class="text-gray-400 transform transition-transform text-xl">▼</span>
+                </button>
+                <div id="acc3" class="accordion-content">
+                    <div class="pb-4 px-4 text-gray-600 space-y-3">
+                        <div class="space-y-3 my-4">
+                            <div class="flex items-start">
+                                <span class="bg-gray-800 w-8 h-1 mt-2 mr-3 rounded"></span>
+                                <div><strong class="text-gray-800">Garis Hitam (Data Asli)</strong>: Apa yang sebenarnya
+                                    terjadi (penjualan masa lalu).</div>
+                            </div>
+                            <div class="flex items-start">
+                                <span
+                                    class="bg-blue-500 w-8 h-1 mt-2 mr-3 rounded border-dashed border-2 border-blue-500"></span>
+                                <div><strong class="text-blue-600">Garis Putus Biru (Belajar)</strong>: Bagaimana sistem
+                                    mencoba meniru pola masa lalu Anda. Jika garis ini "nempel" dengan garis hitam,
+                                    berarti sistem sudah pintar.</div>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="bg-red-500 w-8 h-1 mt-2 mr-3 rounded"></span>
+                                <div><strong class="text-red-500">Garis Merah (Prediksi)</strong>: Ramalan masa depan.
+                                    Inilah angka yang Anda tunggu-tunggu.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accordion 4 -->
+            <div class="mb-2">
+                <button onclick="toggleAccordion('acc4')"
+                    class="w-full text-left py-4 px-4 flex justify-between items-center hover:bg-gray-50 rounded-lg transition-all">
+                    <span class="font-semibold text-gray-700 flex items-center">
+                        <span class="mr-3 text-xl">💡</span>
+                        Tips Sukses Menggunakan Tools Ini
+                    </span>
+                    <span id="acc4-icon" class="text-gray-400 transform transition-transform text-xl">▼</span>
+                </button>
+                <div id="acc4" class="accordion-content">
+                    <div class="pb-4 px-4 text-gray-600 space-y-4">
+                        <ul class="list-decimal ml-5 space-y-2">
+                            <li><strong>Kenali Pola Anda:</strong> Jika penjualan Anda mingguan (ramai Sabtu-Minggu),
+                                pastikan "Periode Musiman" diisi <strong>7</strong>. Jika gajian bulanan, isi
+                                <strong>30</strong>.
+                            </li>
+                            <li><strong>Jangan Terlalu Jauh:</strong> Memprediksi 7 hari ke depan jauh lebih akurat
+                                daripada 30 hari ke depan.</li>
+                            <li><strong>Eksperimen:</strong> Gunakan slider Alpha/Beta/Gamma. Tidak ada settingan
+                                "terbaik", yang ada adalah settingan yang "paling cocok" dengan data Anda.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="gradient-bg text-white py-6 mt-8">
+        <div class="container mx-auto px-4 text-center">
+            <p class="text-lg font-semibold">💼 Sistem Peramalan Bisnis Cerdas untuk UMKM Indonesia</p>
+            <p class="text-purple-200 text-sm mt-2">MyWhatitu - Open Source untuk Kemajuan UMKM Nusantara</p>
+            <p class="text-purple-300 text-xs mt-2">© MyWhatitu - Whatitu Creativity </p>
+        </div>
+    </footer>
+
+    <!-- Logic Script -->
+    <script>
+        // Constants and Variables
+        const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        let chartInstance = null;
+        let currentTab = 'table';
+
+        // Default CSV Data
+        const defaultCSVData = `Date,Sales
+2025-12-01,45
+2025-12-02,48
+2025-12-03,52
+2025-12-04,40
+2025-12-05,60
+2025-12-06,110
+2025-12-07,105
+2025-12-08,46
+2025-12-09,50
+2025-12-10,55
+2025-12-11,42
+2025-12-12,65
+2025-12-13,115
+2025-12-14,108
+2025-12-15,48
+2025-12-16,52
+2025-12-17,58
+2025-12-18,44
+2025-12-19,68
+2025-12-20,120
+2025-12-21,112
+2025-12-22,50
+2025-12-23,54
+2025-12-24,62
+2025-12-25,85
+2025-12-26,95
+2025-12-27,135
+2025-12-28,128
+2025-12-29,52
+2025-12-30,56`;
+
+        // Initialization
+        document.addEventListener('DOMContentLoaded', function () {
+            document.getElementById('csv-data').value = defaultCSVData;
+            renderTableFromCSV(defaultCSVData);
+
+            // Paste event listener for excel paste
+            document.getElementById('input-table-body').addEventListener('paste', handlePaste);
+        });
+
+        // Tab Switching Logic
+        function switchTab(tabName) {
+            currentTab = tabName;
+
+            // UI Updates
+            if (tabName === 'table') {
+                document.getElementById('tab-table').classList.add('active');
+                document.getElementById('tab-csv').classList.remove('active');
+                document.getElementById('panel-table').classList.remove('hidden');
+                document.getElementById('panel-csv').classList.add('hidden');
+
+                // Sync Logic: CSV -> Table
+                const csvContent = document.getElementById('csv-data').value;
+                renderTableFromCSV(csvContent);
+            } else {
+                document.getElementById('tab-table').classList.remove('active');
+                document.getElementById('tab-csv').classList.add('active');
+                document.getElementById('panel-table').classList.add('hidden');
+                document.getElementById('panel-csv').classList.remove('hidden');
+
+                // Sync Logic: Table -> CSV
+                syncTableToCSV();
+            }
+        }
+
+        // --- Table Logic ---
+
+        function renderRow(date, value, index) {
+            return `
+                <tr class="hover:bg-blue-50 transition-colors">
+                    <td class="text-center text-gray-500 text-xs bg-gray-50 border border-gray-200">${index + 1}</td>
+                    <td><input type="text" class="excel-input text-gray-700" value="${date}" onchange="syncTableToCSV()" placeholder="YYYY-MM-DD"></td>
+                    <td><input type="number" class="excel-input text-gray-900 font-medium" value="${value}" onchange="syncTableToCSV()" placeholder="0"></td>
+                     <td class="text-center">
+                        <button onclick="removeRow(this)" class="remove-row-btn text-red-500 hover:text-red-700 font-bold px-2 py-1">×</button>
+                    </td>
+                </tr>
+            `;
+        }
+
+        function renderTableFromCSV(csvText) {
+            try {
+                const data = parseCSV(csvText);
+                const tbody = document.getElementById('input-table-body');
+                let html = '';
+
+                if (data.length === 0) {
+                    // Add one empty row if no data
+                    html = renderRow('', '', 0);
+                } else {
+                    data.forEach((row, idx) => {
+                        html += renderRow(row.date, row.value, idx);
+                    });
+                }
+                tbody.innerHTML = html;
+            } catch (e) {
+                console.warn("Could not parse CSV for table render", e);
+            }
+        }
+
+        function syncTableToCSV() {
+            const tbody = document.getElementById('input-table-body');
+            const rows = tbody.querySelectorAll('tr');
+            let csv = "Date,Sales\n";
+
+            rows.forEach(row => {
+                const inputs = row.querySelectorAll('input');
+                if (inputs.length >= 2) {
+                    const date = inputs[0].value.trim();
+                    const val = inputs[1].value.trim();
+                    if (date) { // Only add if date is present
+                        csv += `${date},${val || 0}\n`;
+                    }
+                }
+            });
+
+            document.getElementById('csv-data').value = csv.trim();
+        }
+
+        function syncCSVToTable() {
+            // Optional: live sync from CSV textarea to table not implemented to avoid jitter
+            // Sync happens when switching tabs
+        }
+
+        function addRow() {
+            const tbody = document.getElementById('input-table-body');
+            const index = tbody.children.length;
+            const newRow = document.createElement('tr');
+            newRow.className = "hover:bg-blue-50 transition-colors";
+            newRow.innerHTML = `
+                <td class="text-center text-gray-500 text-xs bg-gray-50 border border-gray-200">${index + 1}</td>
+                <td><input type="text" class="excel-input text-gray-700" onchange="syncTableToCSV()" placeholder="YYYY-MM-DD"></td>
+                <td><input type="number" class="excel-input text-gray-900 font-medium" onchange="syncTableToCSV()" placeholder="0"></td>
+                <td class="text-center">
+                    <button onclick="removeRow(this)" class="remove-row-btn text-red-500 hover:text-red-700 font-bold px-2 py-1">×</button>
+                </td>
+            `;
+            tbody.appendChild(newRow);
+        }
+
+        function removeRow(btn) {
+            const row = btn.closest('tr');
+            row.remove();
+            // Re-index
+            const tbody = document.getElementById('input-table-body');
+            Array.from(tbody.children).forEach((tr, idx) => {
+                tr.firstElementChild.textContent = idx + 1;
+            });
+            syncTableToCSV();
+        }
+
+        function handlePaste(e) {
+            e.preventDefault();
+
+            // Get clipboard data
+            const clipboardData = (e.clipboardData || window.clipboardData).getData('text');
+
+            // Excel uses tab (\t) for columns and newline (\n) for rows
+            const rows = clipboardData.trim().split(/\r\n|\n/);
+
+            // Determine where to start pasting
+            // If user clicked an input, start there? Simplified: Append or Replace all?
+            // "Smart append" seems intuitive
+            // For now: Let's APPEND to the end if paste happens on container, or just replace content?
+            // Safest: Clear table and replace if it looks like a full dataset paste.
+            // Or just Append.
+
+            // Let's implement APPEND
+            const tbody = document.getElementById('input-table-body');
+
+            // Check if current table is empty or just has 1 empty row
+            const existingRows = tbody.querySelectorAll("tr");
+            let startIndex = existingRows.length;
+
+            // If the first row is empty, clear it
+            if (existingRows.length === 1) {
+                const inputs = existingRows[0].querySelectorAll('input');
+                if (!inputs[0].value && !inputs[1].value) {
+                    tbody.innerHTML = '';
+                    startIndex = 0;
+                }
+            }
+
+            rows.forEach((rowStr, i) => {
+                const cells = rowStr.split('\t');
+
+                // We expect at least Date (col 0) and Sales (col 1), or just Sales if Date implicit?
+                // Let's assume standard 2-col copy
+
+                let date = cells[0] || "";
+                let val = cells[1] || "";
+
+                // Sanitize date format if needed?
+                // Excel might copy as MM/DD/YYYY or DD/MM/YYYY.
+                // Our system needs YYYY-MM-DD.
+                // Simple heurstic check could go here.
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-blue-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="text-center text-gray-500 text-xs bg-gray-50 border border-gray-200">${startIndex + i + 1}</td>
+                    <td><input type="text" class="excel-input text-gray-700" value="${date}" onchange="syncTableToCSV()"></td>
+                    <td><input type="number" class="excel-input text-gray-900 font-medium" value="${val}" onchange="syncTableToCSV()"></td>
+                    <td class="text-center">
+                        <button onclick="removeRow(this)" class="remove-row-btn text-red-500 hover:text-red-700 font-bold px-2 py-1">×</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Sync immediately
+            syncTableToCSV();
+        }
+
+        // --- Core Math (Holt Winters) ---
+        // (Identical to previous implementation)
+
+        function mean(arr) { return arr.reduce((a, b) => a + b, 0) / arr.length; }
+
+        function holtWintersForecast(data, alpha, beta, gamma, seasonalPeriods, seasonalType, forecastPeriods) {
+            const n = data.length; const m = seasonalPeriods;
+            if (n < 2 * m) throw new Error(`Data minimal harus ${2 * m} periode`);
+
+            const level = new Array(n).fill(0); const trend = new Array(n).fill(0);
+            const seasonal = new Array(n + forecastPeriods).fill(0); const fitted = new Array(n).fill(0);
+
+            // Init
+            level[0] = mean(data.slice(0, m));
+            trend[0] = (mean(data.slice(m, 2 * m)) - mean(data.slice(0, m))) / m;
+
+            if (seasonalType === 'additive') {
+                for (let i = 0; i < m; i++) seasonal[i] = data[i] - level[0];
+                const sMean = mean(seasonal.slice(0, m));
+                for (let i = 0; i < m; i++) seasonal[i] -= sMean;
+            } else {
+                for (let i = 0; i < m; i++) seasonal[i] = level[0] !== 0 ? data[i] / level[0] : 1.0;
+                const sMean = mean(seasonal.slice(0, m));
+                for (let i = 0; i < m; i++) seasonal[i] /= sMean;
+            }
+
+            // Fitted[0]
+            fitted[0] = seasonalType === 'additive' ? level[0] + trend[0] + seasonal[0] : (level[0] + trend[0]) * seasonal[0];
+
+            for (let t = 1; t < n; t++) {
+                const sIdx = t % m;
+                if (seasonalType === 'additive') {
+                    level[t] = alpha * (data[t] - seasonal[sIdx]) + (1 - alpha) * (level[t - 1] + trend[t - 1]);
+                    trend[t] = beta * (level[t] - level[t - 1]) + (1 - beta) * trend[t - 1];
+                    seasonal[t + m] = gamma * (data[t] - level[t]) + (1 - gamma) * seasonal[sIdx];
+                    fitted[t] = level[t - 1] + trend[t - 1] + seasonal[sIdx];
+                } else {
+                    const prevSeasonal = seasonal[sIdx];
+                    level[t] = alpha * (data[t] / prevSeasonal) + (1 - alpha) * (level[t - 1] + trend[t - 1]);
+                    trend[t] = beta * (level[t] - level[t - 1]) + (1 - beta) * trend[t - 1];
+                    seasonal[t + m] = gamma * (data[t] / level[t]) + (1 - gamma) * seasonal[sIdx];
+                    fitted[t] = (level[t - 1] + trend[t - 1]) * seasonal[sIdx];
+                }
+            }
+
+            const forecasts = new Array(forecastPeriods).fill(0);
+            const lastLevel = level[n - 1]; const lastTrend = trend[n - 1];
+
+            for (let h = 1; h <= forecastPeriods; h++) {
+                let cycleIdx = (n + h - 1) % m;
+                let sVal = seasonal[n - m + cycleIdx]; // Look back last full cycle
+                if (typeof seasonal[n + cycleIdx] !== 'undefined') sVal = seasonal[n + cycleIdx];
+
+                if (seasonalType === 'additive') forecasts[h - 1] = lastLevel + h * lastTrend + sVal;
+                else forecasts[h - 1] = (lastLevel + h * lastTrend) * sVal;
+            }
+            // Non-negative
+            for (let i = 0; i < forecasts.length; i++) if (forecasts[i] < 0) forecasts[i] = 0;
+
+            return { fitted, forecasts };
+        }
+
+        // Parse CSV
+        function parseCSV(text) {
+            const lines = text.trim().split('\n');
+            const data = [];
+            for (let i = 1; i < lines.length; i++) {
+                const parts = lines[i].split(',');
+                if (parts.length >= 2) {
+                    const dateStr = parts[0].trim();
+                    const val = parseFloat(parts[1].trim());
+                    if (!isNaN(val)) data.push({ date: dateStr, value: val });
+                }
+            }
+            data.sort((a, b) => new Date(a.date) - new Date(b.date));
+            return data;
+        }
+
+        function calculateMetrics(actual, fitted) {
+            let sumAbsPctError = 0, sumAbsError = 0, sumSqError = 0, count = 0;
+            for (let i = 0; i < actual.length; i++) {
+                if (actual[i] > 0 && !isNaN(fitted[i])) {
+                    const absErr = Math.abs(actual[i] - fitted[i]);
+                    sumAbsError += absErr; sumSqError += absErr * absErr;
+                    sumAbsPctError += absErr / actual[i]; count++;
+                }
+            }
+            if (count === 0) return { mape: 0, mae: 0, rmse: 0 };
+            return { mape: (sumAbsPctError / count) * 100, mae: sumAbsError / count, rmse: Math.sqrt(sumSqError / count) };
+        }
+
+        // --- UI Handlers (Slider, Accordion, Reset) ---
+        function updateSlider(input, displayId) {
+            const value = parseFloat(input.value).toFixed(2);
+            document.getElementById(displayId).textContent = value;
+            input.style.setProperty('--value', (value * 100) + '%');
+        }
+        function toggleAccordion(id) {
+            const content = document.getElementById(id);
+            const icon = document.getElementById(id + '-icon');
+            content.classList.toggle('active');
+            icon.style.transform = content.classList.contains('active') ? 'rotate(0deg)' : 'rotate(180deg)';
+        }
+        function resetForm() {
+            document.getElementById('csv-data').value = defaultCSVData;
+            renderTableFromCSV(defaultCSVData);
+            document.getElementById('alpha').value = 0.20; updateSlider(document.getElementById('alpha'), 'alpha-value');
+            document.getElementById('beta').value = 0.10; updateSlider(document.getElementById('beta'), 'beta-value');
+            document.getElementById('gamma').value = 0.30; updateSlider(document.getElementById('gamma'), 'gamma-value');
+            document.getElementById('seasonal-periods').value = 7;
+        }
+
+        // --- Run Logic ---
+        function runHoltWinters() {
+            // Sync if needed (if working on table tab, we need to ensure CSV is updated? Logic handles it via on-change)
+            // Just grab from CSV
+            try {
+                const csvText = document.getElementById('csv-data').value;
+                const alpha = parseFloat(document.getElementById('alpha').value);
+                const beta = parseFloat(document.getElementById('beta').value);
+                const gamma = parseFloat(document.getElementById('gamma').value);
+                const seasonalPeriods = parseInt(document.getElementById('seasonal-periods').value);
+                const seasonalType = document.getElementById('seasonal-type').value;
+                const forecastDays = parseInt(document.getElementById('forecast-days').value);
+
+                const parsedData = parseCSV(csvText);
+                if (parsedData.length < 2 * seasonalPeriods) throw new Error(`Data tidak cukup! Butuh minimal ${2 * seasonalPeriods} baris.`);
+
+                const sales = parsedData.map(d => d.value);
+                const dates = parsedData.map(d => d.date);
+
+                const res = holtWintersForecast(sales, alpha, beta, gamma, seasonalPeriods, seasonalType, forecastDays);
+                const metrics = calculateMetrics(sales, res.fitted);
+
+                document.getElementById('mape-value').textContent = metrics.mape.toFixed(2) + "%";
+                document.getElementById('mae-value').textContent = metrics.mae.toFixed(1);
+                document.getElementById('rmse-value').textContent = metrics.rmse.toFixed(1);
+                document.getElementById('accuracy-value').textContent = Math.max(0, 100 - metrics.mape).toFixed(1) + "%";
+
+                let status = "", html = "";
+                if (metrics.mape < 10) { status = "✅ SANGAT BAIK"; html = "<div class='p-4 rounded-xl border-2 bg-green-100 border-green-500 text-green-800'><p class='font-bold text-lg'>" + status + "</p></div>"; }
+                else if (metrics.mape < 20) { status = "👍 BAIK"; html = "<div class='p-4 rounded-xl border-2 bg-blue-100 border-blue-500 text-blue-800'><p class='font-bold text-lg'>" + status + "</p></div>"; }
+                else if (metrics.mape < 50) { status = "⚠️ CUKUP"; html = "<div class='p-4 rounded-xl border-2 bg-yellow-100 border-yellow-500 text-yellow-800'><p class='font-bold text-lg'>" + status + "</p></div>"; }
+                else { status = "❌ PERLU PERBAIKAN"; html = "<div class='p-4 rounded-xl border-2 bg-red-100 border-red-500 text-red-800'><p class='font-bold text-lg'>" + status + "</p></div>"; }
+                document.getElementById('accuracy-status').innerHTML = html;
+
+                generateChart(dates, sales, res.fitted, res.forecasts);
+                updateTableResults(dates[dates.length - 1], res.forecasts, metrics.rmse);
+            } catch (e) { alert("Error: " + e.message); console.error(e); }
+        }
+
+        // Reuse chart and table update logic
+        // (Simplified re-insertion to prevent file clipping)
+        function generateChart(dates, actual, fitted, forecasts) {
+            const ctx = document.getElementById('forecastChart');
+            document.getElementById('chart-placeholder').classList.add('hidden');
+            ctx.style.display = 'block';
+            if (chartInstance) chartInstance.destroy();
+
+            const lastDate = new Date(dates[dates.length - 1]);
+            const forecastLabels = [];
+            for (let i = 1; i <= forecasts.length; i++) {
+                const d = new Date(lastDate); d.setDate(d.getDate() + i);
+                forecastLabels.push(d.toISOString().split('T')[0]);
+            }
+            const allLabels = [...dates, ...forecastLabels];
+            const plotActual = [...actual, ...new Array(forecastLabels.length).fill(null)];
+            const plotFitted = [...fitted, ...new Array(forecastLabels.length).fill(null)];
+            const plotForecast = [...new Array(dates.length).fill(null), ...forecasts];
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: allLabels,
+                    datasets: [
+                        { label: 'Historis', data: plotActual, borderColor: '#1f2937', backgroundColor: '#1f2937', borderWidth: 2, pointRadius: 3, tension: 0.1 },
+                        { label: 'Fitted', data: plotFitted, borderColor: '#3b82f6', backgroundColor: '#3b82f6', borderWidth: 2, borderDash: [5, 5], pointRadius: 0, tension: 0.2 },
+                        { label: 'Prediksi', data: plotForecast, borderColor: '#ef4444', backgroundColor: '#ef4444', borderWidth: 3, pointRadius: 4, pointStyle: 'rectRot', tension: 0.1 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { title: { display: true, text: 'Grafik Peramalan' }, tooltip: { callbacks: { label: c => (c.dataset.label || '') + ': ' + (c.parsed.y !== null ? c.parsed.y.toFixed(1) : '') } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
+            });
+        }
+
+        function updateTableResults(lastDateStr, forecasts, stdError) {
+            const tbody = document.getElementById('prediction-tbody');
+            let html = "";
+            let lastDate = new Date(lastDateStr);
+            const margin = 1.96 * stdError;
+            let total = 0, maxVal = 0;
+
+            forecasts.forEach((val, idx) => {
+                const d = new Date(lastDate); d.setDate(d.getDate() + idx + 1);
+                const dateStr = d.toISOString().split('T')[0];
+                const dayName = HARI[d.getDay()];
+                const lower = Math.max(0, val - margin); const upper = val + margin;
+                total += val; if (val > maxVal) maxVal = val;
+                const rowClass = (d.getDay() === 0 || d.getDay() === 6) ? "bg-yellow-50" : "bg-white";
+
+                html += `<tr class="${rowClass} border-b hover:bg-gray-100 transition-colors">
+                            <td class="px-6 py-4 text-gray-600">${idx + 1}</td>
+                            <td class="px-6 py-4 font-medium text-gray-900">${dateStr}</td>
+                            <td class="px-6 py-4 text-gray-700">${dayName}</td>
+                            <td class="px-6 py-4 text-right font-bold text-green-600 text-lg">${val.toFixed(0)}</td>
+                            <td class="px-6 py-4 text-right text-orange-500">${lower.toFixed(0)}</td>
+                            <td class="px-6 py-4 text-right text-orange-500">${upper.toFixed(0)}</td>
+                        </tr>`;
+            });
+            tbody.innerHTML = html;
+            document.getElementById('total-prediction').textContent = total.toFixed(0);
+            document.getElementById('avg-prediction').textContent = (total / forecasts.length).toFixed(0);
+            document.getElementById('max-prediction').textContent = maxVal.toFixed(0);
+            document.getElementById('prediction-summary').classList.remove('hidden');
+        }
+
+        function downloadReport() {
+            const content = document.documentElement.outerHTML;
+            const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Laporan_Peramalan.html';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+    </script>
+</body>
+
+</html>
